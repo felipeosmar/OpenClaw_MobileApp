@@ -5,16 +5,19 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
+  ActivityIndicator,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from './App';
 import { STORAGE_KEYS, DEFAULT_GATEWAY_PORT } from '../config/constants';
+import { usePermissions } from '../hooks/usePermissions';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Setup'>;
 
 export default function SetupScreen({ navigation }: Props): React.JSX.Element {
   const [host, setHost] = useState('');
+  const { status, denied, requestPermissions, openSettings } = usePermissions();
 
   useEffect(() => {
     AsyncStorage.getItem(STORAGE_KEYS.GATEWAY_HOST).then(saved => {
@@ -25,25 +28,77 @@ export default function SetupScreen({ navigation }: Props): React.JSX.Element {
   }, []);
 
   const handleConnect = async () => {
+    if (status !== 'granted') {
+      if (status === 'blocked') {
+        openSettings();
+      } else {
+        await requestPermissions();
+      }
+      return;
+    }
+
     const value = host.trim() || `localhost:${DEFAULT_GATEWAY_PORT}`;
     await AsyncStorage.setItem(STORAGE_KEYS.GATEWAY_HOST, value);
     navigation.navigate('Status');
   };
 
+  const allGranted = status === 'granted';
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Gateway</Text>
+      <Text style={styles.title}>🛰️ Quasar Node</Text>
+
+      {/* Permission status */}
+      <View style={styles.permBox}>
+        {status === 'checking' ? (
+          <View style={styles.permRow}>
+            <ActivityIndicator color="#888" size="small" />
+            <Text style={styles.permText}>Verificando permissões...</Text>
+          </View>
+        ) : allGranted ? (
+          <View style={styles.permRow}>
+            <Text style={styles.permIcon}>✅</Text>
+            <Text style={[styles.permText, { color: '#4caf50' }]}>
+              Todas as permissões concedidas
+            </Text>
+          </View>
+        ) : (
+          <View>
+            <View style={styles.permRow}>
+              <Text style={styles.permIcon}>⚠️</Text>
+              <Text style={[styles.permText, { color: '#ff9800' }]}>
+                Permissões pendentes:
+              </Text>
+            </View>
+            <Text style={styles.permDenied}>{denied.join(', ')}</Text>
+            <TouchableOpacity
+              style={styles.permButton}
+              onPress={status === 'blocked' ? openSettings : requestPermissions}>
+              <Text style={styles.permButtonText}>
+                {status === 'blocked' ? 'Abrir Configurações' : 'Conceder Permissões'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Gateway config */}
+      <Text style={styles.label}>Gateway</Text>
       <TextInput
         style={styles.input}
         placeholder={`host:port (default: localhost:${DEFAULT_GATEWAY_PORT})`}
-        placeholderTextColor="#888"
+        placeholderTextColor="#666"
         value={host}
         onChangeText={setHost}
         autoCapitalize="none"
         autoCorrect={false}
       />
-      <TouchableOpacity style={styles.button} onPress={handleConnect}>
-        <Text style={styles.buttonText}>Conectar</Text>
+      <TouchableOpacity
+        style={[styles.button, !allGranted && styles.buttonDisabled]}
+        onPress={handleConnect}>
+        <Text style={styles.buttonText}>
+          {allGranted ? 'Conectar' : 'Conceder permissões para continuar'}
+        </Text>
       </TouchableOpacity>
     </View>
   );
@@ -60,8 +115,50 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: 'bold',
     color: '#e0e0e0',
-    marginBottom: 24,
+    marginBottom: 32,
     textAlign: 'center',
+  },
+  permBox: {
+    backgroundColor: '#16213e',
+    borderRadius: 10,
+    padding: 16,
+    marginBottom: 24,
+  },
+  permRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  permIcon: {
+    fontSize: 18,
+    marginRight: 10,
+  },
+  permText: {
+    color: '#ccc',
+    fontSize: 15,
+  },
+  permDenied: {
+    color: '#ff9800',
+    fontSize: 13,
+    marginTop: 8,
+    marginLeft: 28,
+  },
+  permButton: {
+    marginTop: 12,
+    backgroundColor: '#0f3460',
+    padding: 10,
+    borderRadius: 6,
+    alignItems: 'center',
+  },
+  permButtonText: {
+    color: '#e94560',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  label: {
+    color: '#888',
+    fontSize: 13,
+    textTransform: 'uppercase',
+    marginBottom: 8,
   },
   input: {
     borderWidth: 1,
@@ -78,6 +175,9 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 8,
     alignItems: 'center',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
   buttonText: {
     color: '#e94560',
