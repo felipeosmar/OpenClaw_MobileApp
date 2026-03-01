@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,36 +10,94 @@ import {
   startForegroundService,
   stopForegroundService,
 } from '../services/foreground';
+import { gatewayClient, type ConnectionState } from '../protocol/client';
+import { commandRouter } from '../router/commandRouter';
+import { getGatewayHost } from '../protocol/storage';
+import { getKeypair } from '../protocol/storage';
+import {
+  startNetworkMonitoring,
+  stopNetworkMonitoring,
+  onConnectivityChange,
+} from '../services/network';
+import { DEFAULT_GATEWAY_PORT } from '../config/constants';
 
-type ConnectionState = 'Desconectado' | 'Conectando' | 'Conectado';
+const STATE_LABELS: Record<ConnectionState, string> = {
+  disconnected: 'Desconectado',
+  connecting: 'Conectando',
+  connected: 'Conectado',
+  error: 'Erro',
+};
+
+const STATE_COLORS: Record<ConnectionState, string> = {
+  connected: '#4caf50',
+  connecting: '#ff9800',
+  disconnected: '#f44336',
+  error: '#f44336',
+};
 
 export default function StatusScreen(): React.JSX.Element {
-  const [status, setStatus] = useState<ConnectionState>('Desconectado');
+  const [connState, setConnState] = useState<ConnectionState>('disconnected');
   const [serviceRunning, setServiceRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
+  const [publicKey, setPublicKey] = useState<string | null>(null);
+  const networkUnsub = useRef<(() => void) | null>(null);
 
   const addLog = useCallback((msg: string) => {
     const ts = new Date().toLocaleTimeString();
-    setLogs(prev => [`[${ts}] ${msg}`, ...prev].slice(0, 100));
+    setLogs(prev => [`[${ts}] ${msg}`, ...prev].slice(0, 200));
   }, []);
+
+  useEffect(() => {
+    const unsub1 = gatewayClient.onStateChange(setConnState);
+    const unsub2 = gatewayClient.onLog(addLog);
+
+    // Wire up command router to gateway client
+    gatewayClient.onInvoke((command, params) =>
+      commandRouter.dispatch(command, params),
+    );
+
+    return () => {
+      unsub1();
+      unsub2();
+    };
+  }, [addLog]);
 
   const toggleService = async () => {
     try {
       if (serviceRunning) {
+        stopNetworkMonitoring();
+        if (networkUnsub.current) {
+          networkUnsub.current();
+          networkUnsub.current = null;
+        }
+        gatewayClient.disconnect();
         await stopForegroundService();
         setServiceRunning(false);
-        setStatus('Desconectado');
         addLog('Serviço parado');
       } else {
         await startForegroundService();
         setServiceRunning(true);
-        setStatus('Conectando');
         addLog('Serviço iniciado');
-        // TODO: Actually connect to gateway here
-        setTimeout(() => {
-          setStatus('Conectado');
-          addLog('Conectado ao Gateway');
-        }, 1000);
+
+        // Start network monitoring
+        startNetworkMonitoring();
+        networkUnsub.current = onConnectivityChange((state) => {
+          addLog(`Rede: ${state}`);
+          if (state !== 'none' && gatewayClient.state === 'disconnected') {
+            addLog('Rede restaurada, reconectando...');
+            gatewayClient.reconnect();
+          }
+        });
+
+        // Connect to gateway
+        const host = (await getGatewayHost()) || `localhost:${DEFAULT_GATEWAY_PORT}`;
+        await gatewayClient.connect(host);
+
+        // Show public key
+        const kp = await getKeypair();
+        if (kp) {
+          setPublicKey(kp.publicKey.slice(0, 16) + '...');
+        }
       }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -47,21 +105,21 @@ export default function StatusScreen(): React.JSX.Element {
     }
   };
 
-  const statusColor =
-    status === 'Conectado'
-      ? '#4caf50'
-      : status === 'Conectando'
-        ? '#ff9800'
-        : '#f44336';
+  const statusColor = STATE_COLORS[connState];
+  const statusLabel = STATE_LABELS[connState];
 
   return (
     <View style={styles.container}>
       <View style={styles.statusRow}>
         <View style={[styles.dot, { backgroundColor: statusColor }]} />
         <Text style={[styles.statusText, { color: statusColor }]}>
-          {status}
+          {statusLabel}
         </Text>
       </View>
+
+      {publicKey && (
+        <Text style={styles.infoText}>🔑 {publicKey}</Text>
+      )}
 
       <TouchableOpacity
         style={[
@@ -96,7 +154,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 12,
   },
   dot: {
     width: 14,
@@ -107,6 +165,13 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 22,
     fontWeight: 'bold',
+  },
+  infoText: {
+    color: '#8b949e',
+    fontSize: 12,
+    fontFamily: 'monospace',
+    textAlign: 'center',
+    marginBottom: 16,
   },
   button: {
     padding: 14,
