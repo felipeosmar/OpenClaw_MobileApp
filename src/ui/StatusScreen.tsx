@@ -90,7 +90,13 @@ export default function StatusScreen(): React.JSX.Element {
         });
 
         // Connect to gateway
-        const host = (await getGatewayHost()) || `localhost:${DEFAULT_GATEWAY_PORT}`;
+        const savedHost = await getGatewayHost();
+        const host = savedHost && savedHost.trim() ? savedHost.trim() : `localhost:${DEFAULT_GATEWAY_PORT}`;
+        addLog(`Gateway: ${host}`);
+        if (!host || !host.includes(':')) {
+          addLog(`Erro: host inválido "${host}". Volte e configure o endereço.`);
+          return;
+        }
         await gatewayClient.connect(host);
 
         // Show public key

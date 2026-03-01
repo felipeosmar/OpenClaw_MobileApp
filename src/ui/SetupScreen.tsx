@@ -37,7 +37,14 @@ export default function SetupScreen({ navigation }: Props): React.JSX.Element {
       return;
     }
 
-    const value = host.trim() || `localhost:${DEFAULT_GATEWAY_PORT}`;
+    let value = host.trim();
+    if (!value) {
+      value = `localhost:${DEFAULT_GATEWAY_PORT}`;
+    } else if (!value.includes(':')) {
+      // Se o usuário digitou só o IP/host sem porta, adiciona a porta padrão
+      value = `${value}:${DEFAULT_GATEWAY_PORT}`;
+    }
+    setHost(value);
     await AsyncStorage.setItem(STORAGE_KEYS.GATEWAY_HOST, value);
     navigation.navigate('Status');
   };
