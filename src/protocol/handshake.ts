@@ -6,8 +6,8 @@ import {
   type OcEvent,
   type OcResponse,
 } from './framing';
-import { signPayload, buildAuthPayload, type Keypair } from './crypto';
-import { getDeviceToken, setDeviceToken, getDeviceId, setDeviceId } from './storage';
+import { signPayload, buildAuthPayload, deriveDeviceId, type Keypair } from './crypto';
+import { getDeviceToken, setDeviceToken } from './storage';
 import {
   APP_VERSION,
   APP_ID,
@@ -15,21 +15,10 @@ import {
   NODE_CAPS,
   NODE_COMMANDS,
 } from '../config/constants';
-import { v4 as uuidv4 } from 'uuid';
-
 export interface HandshakeResult {
   success: boolean;
   deviceToken?: string;
   error?: string;
-}
-
-async function ensureDeviceId(): Promise<string> {
-  let id = await getDeviceId();
-  if (!id) {
-    id = uuidv4();
-    await setDeviceId(id);
-  }
-  return id;
 }
 
 /**
@@ -85,7 +74,7 @@ export async function performHandshake(
     const { nonce, ts } = data;
 
     // 2. Build structured auth payload and sign it
-    const deviceId = await ensureDeviceId();
+    const deviceId = deriveDeviceId(keypair.publicKey);
     const existingToken = await getDeviceToken();
     const role = 'node';
     const scopes: string[] = [];
