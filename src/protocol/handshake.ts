@@ -6,7 +6,7 @@ import {
   type OcEvent,
   type OcResponse,
 } from './framing';
-import { signNonce, type Keypair } from './crypto';
+import { signPayload, buildAuthPayload, type Keypair } from './crypto';
 import { getDeviceToken, setDeviceToken, getDeviceId, setDeviceId } from './storage';
 import {
   APP_VERSION,
@@ -84,10 +84,23 @@ export async function performHandshake(
     const data = (challengeFrame.payload || challengeFrame.params) as { nonce: string; ts: number };
     const { nonce, ts } = data;
 
-    // 2. Sign the nonce
-    const signature = signNonce(nonce, keypair.secretKey);
+    // 2. Build structured auth payload and sign it
     const deviceId = await ensureDeviceId();
     const existingToken = await getDeviceToken();
+    const role = 'node';
+    const scopes: string[] = [];
+
+    const authPayload = buildAuthPayload({
+      deviceId,
+      clientId: APP_ID,
+      clientMode: 'node',
+      role,
+      scopes,
+      signedAtMs: ts,
+      token: existingToken || undefined,
+      nonce,
+    });
+    const signature = signPayload(authPayload, keypair.secretKey);
 
     // 3. Send connect request
     const connectParams: Record<string, unknown> = {
@@ -99,7 +112,7 @@ export async function performHandshake(
         platform: 'android',
         mode: 'node',
       },
-      role: 'node',
+      role,
       caps: [...NODE_CAPS],
       commands: [...NODE_COMMANDS],
       device: {
@@ -112,7 +125,7 @@ export async function performHandshake(
     };
 
     if (existingToken) {
-      connectParams.deviceToken = existingToken;
+      connectParams.auth = { token: existingToken };
     }
 
     const connectReq = createRequest('connect', connectParams);
