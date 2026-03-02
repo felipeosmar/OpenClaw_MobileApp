@@ -85,11 +85,18 @@ export class GatewayClient {
   private doConnect(): void {
     if (this.intentionalClose) { return; }
 
+    if (!this.host || this.host.trim() === '') {
+      this.log('Erro: host do Gateway está vazio. Configure na tela de Setup.');
+      this.setState('error');
+      return;
+    }
+
+    const url = `ws://${this.host}`;
     this.setState('connecting');
-    this.log(`Conectando a ws://${this.host}...`);
+    this.log(`Conectando a ${url}...`);
 
     try {
-      const ws = new WebSocket(`ws://${this.host}`);
+      const ws = new WebSocket(url);
       this.ws = ws;
 
       ws.onopen = () => {
