@@ -17,9 +17,11 @@ export interface OcResponse {
 
 export interface OcEvent {
   type: 'event';
-  id: string;
-  method: string;
-  params?: Record<string, unknown>;
+  id?: string;
+  event?: string;   // Gateway uses "event" field
+  method?: string;   // Alias
+  payload?: Record<string, unknown>;  // Gateway uses "payload"
+  params?: Record<string, unknown>;   // Alias
 }
 
 export type OcFrame = OcRequest | OcResponse | OcEvent;

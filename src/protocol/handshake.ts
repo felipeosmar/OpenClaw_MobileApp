@@ -74,10 +74,15 @@ export async function performHandshake(
     // 1. Wait for connect.challenge event
     const challengeFrame = (await waitForFrame(
       ws,
-      (f) => f.type === 'event' && (f as OcEvent).method === 'connect.challenge',
+      (f) => {
+        if (f.type !== 'event') { return false; }
+        const ev = f as OcEvent;
+        return ev.event === 'connect.challenge' || ev.method === 'connect.challenge';
+      },
     )) as OcEvent;
 
-    const { nonce, ts } = challengeFrame.params as { nonce: string; ts: number };
+    const data = (challengeFrame.payload || challengeFrame.params) as { nonce: string; ts: number };
+    const { nonce, ts } = data;
 
     // 2. Sign the nonce
     const signature = signNonce(nonce, keypair.secretKey);
