@@ -1,5 +1,5 @@
 export const APP_VERSION = '0.1.0';
-export const APP_ID = 'quasar-node-android';
+export const APP_ID = 'openclaw-android';
 export const PROTOCOL_VERSION = 3;
 
 export const DEFAULT_GATEWAY_PORT = 18789;

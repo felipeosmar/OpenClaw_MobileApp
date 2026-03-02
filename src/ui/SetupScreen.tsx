@@ -6,6 +6,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -52,7 +55,12 @@ export default function SetupScreen({ navigation }: Props): React.JSX.Element {
   const allGranted = status === 'granted';
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'android' ? 'height' : 'padding'}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled">
       <Text style={styles.title}>🛰️ Quasar Node</Text>
 
       {/* Permission status */}
@@ -107,16 +115,20 @@ export default function SetupScreen({ navigation }: Props): React.JSX.Element {
           {allGranted ? 'Conectar' : 'Conceder permissões para continuar'}
         </Text>
       </TouchableOpacity>
-    </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
+    backgroundColor: '#1a1a2e',
+  },
+  container: {
+    flexGrow: 1,
     padding: 24,
     justifyContent: 'center',
-    backgroundColor: '#1a1a2e',
   },
   title: {
     fontSize: 28,
